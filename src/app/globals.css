@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #0f766e;
+  --color-secondary: #14b8a6;
+  --color-accent: #f59e0b;
+  --color-background-app: #f8fafc;
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-success: #22c55e;
+  --color-error: #ef4444;
+
+  --radius-xl: 0.75rem;
+
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+}
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --primary: #0f766e;
+  --secondary: #14b8a6;
+  --accent: #f59e0b;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+p {
+  color: var(--text-secondary);
+}
+
+.card {
+  @apply bg-white rounded-xl shadow-md p-6 border border-slate-100;
+}
+
+.btn-primary {
+  @apply bg-primary hover:bg-teal-800 text-white font-medium px-4 py-2 rounded-xl transition-colors;
+}
+
+.btn-secondary {
+  @apply bg-secondary hover:bg-teal-500 text-white font-medium px-4 py-2 rounded-xl transition-colors;
+}
+
+.btn-outline {
+  @apply border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium px-4 py-2 rounded-xl transition-colors;
+}
+
+.input {
+  @apply w-full px-4 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all;
+}
