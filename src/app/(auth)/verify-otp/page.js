@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useSearchParams } from 'next/navigation';
 import { ShieldCheck, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
-export default function VerifyOtpPage() {
+function VerifyOtpContent() {
     const [otp, setOtp] = useState('');
     const [email, setEmail] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -100,5 +100,13 @@ export default function VerifyOtpPage() {
                 </form>
             </div>
         </div>
+    );
+}
+
+export default function VerifyOtpPage() {
+    return (
+        <Suspense fallback={<div>Loading...</div>}>
+            <VerifyOtpContent />
+        </Suspense>
     );
 }
