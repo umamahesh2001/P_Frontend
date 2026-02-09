@@ -29,7 +29,7 @@ export default function ParkingApprovalsPage() {
         try {
             const response = await api.get('/parking-spaces');
             // Filter for pending in the frontend if the API doesn't support filtering
-            setParkings(response.data.filter(p => p.adminStatus === 'pending'));
+            setParkings(response.data.filter(p => p.approveStatus === false));
         } catch (error) {
             console.error('Failed to fetch parkings:', error);
             toast.error('Failed to load pending parkings');
@@ -45,7 +45,8 @@ export default function ParkingApprovalsPage() {
             setParkings(parkings.filter(p => p._id !== id));
             setSelectedParking(null);
         } catch (error) {
-            toast.error('Failed to approve parking space');
+            console.error('Failed to approve parking space:', error);
+
         }
     };
 
@@ -59,6 +60,13 @@ export default function ParkingApprovalsPage() {
         } catch (error) {
             toast.error('Failed to reject parking space');
         }
+    };
+
+    // Helper to format address
+    const formatAddress = (addr) => {
+        if (!addr) return 'Address not available';
+        if (typeof addr === 'string') return addr;
+        return `${addr.street || ''}, ${addr.area || ''}, ${addr.city || ''}`.replace(/^, |, $/g, ''); // Clean up commas and spaces
     };
 
     return (
@@ -87,9 +95,9 @@ export default function ParkingApprovalsPage() {
                                         <Building2 size={24} />
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <h3 className="font-bold text-text-primary truncate">{space.name}</h3>
+                                        <h3 className="font-bold text-text-primary truncate">{space.title || space.name || 'Unnamed Space'}</h3>
                                         <p className="text-xs text-text-secondary truncate flex items-center gap-1">
-                                            <MapPin size={10} /> {space.address || 'Location provided'}
+                                            <MapPin size={10} /> {formatAddress(space.address)}
                                         </p>
                                     </div>
                                 </div>
@@ -110,55 +118,114 @@ export default function ParkingApprovalsPage() {
                             <div className="flex flex-col md:flex-row justify-between gap-6">
                                 <div className="flex-1 space-y-6">
                                     <div>
-                                        <Badge variant="warning">Pending Review</Badge>
-                                        <h2 className="text-2xl font-bold text-text-primary mt-2">{selectedParking.name}</h2>
-                                        <p className="text-text-secondary flex items-center gap-1">
-                                            <MapPin size={16} /> {selectedParking.address || 'Address not listed'}
+                                        <div className="flex items-center justify-between mb-2">
+                                            <Badge variant="warning">Pending Review</Badge>
+                                            <span className="text-xs text-text-secondary font-mono">{selectedParking._id}</span>
+                                        </div>
+                                        <h2 className="text-2xl font-bold text-text-primary">{selectedParking.title || selectedParking.name}</h2>
+                                        <p className="text-text-secondary flex items-center gap-1 mt-1">
+                                            <MapPin size={16} /> {formatAddress(selectedParking.address)}
+                                            {selectedParking.address?.state && <span className="text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-600 ml-2">{selectedParking.address.state}</span>}
                                         </p>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div className="p-4 bg-slate-50 rounded-xl">
-                                            <span className="text-xs font-bold text-text-secondary uppercase">Owner</span>
-                                            <p className="font-semibold flex items-center gap-2 mt-1">
-                                                <User size={14} /> {selectedParking.ownerId?.username || 'Owner ID'}
+                                        {selectedParking.description && (
+                                            <p className="text-sm text-text-secondary mt-2 bg-slate-50 p-3 rounded-lg border border-slate-100 italic">
+                                                "{selectedParking.description}"
                                             </p>
-                                        </div>
-                                        <div className="p-4 bg-slate-50 rounded-xl">
-                                            <span className="text-xs font-bold text-text-secondary uppercase">Slots</span>
-                                            <p className="font-semibold">Cars: {selectedParking.slots.car.total} | Bikes: {selectedParking.slots.bike.total}</p>
-                                        </div>
+                                        )}
                                     </div>
 
-                                    <div className="space-y-2">
-                                        <h4 className="font-bold text-text-primary flex items-center gap-2">
-                                            <Info size={16} /> Verification Evidence
-                                        </h4>
-                                        <div className="aspect-video bg-slate-100 rounded-xl overflow-hidden flex items-center justify-center relative group">
-                                            {selectedParking.image ? (
-                                                <img src={`${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '')}/uploads/${selectedParking.image}`} alt="Space Doc" className="w-full h-full object-cover" />
-                                            ) : (
-                                                <Building2 size={48} className="text-slate-300" />
-                                            )}
-                                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                                <button className="p-3 bg-white rounded-full text-primary shadow-lg">
-                                                    <Eye size={24} />
-                                                </button>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {/* Owner Details */}
+                                        <div className="p-4 bg-slate-50 rounded-xl space-y-2">
+                                            <span className="text-xs font-bold text-text-secondary uppercase flex items-center gap-1">
+                                                <User size={12} /> Owner Details
+                                            </span>
+                                            <div className="space-y-1">
+                                                <p className="font-semibold text-text-primary text-sm">{selectedParking.ownerId?.name || 'Unknown Name'}</p>
+                                                <p className="text-xs text-text-secondary">{selectedParking.ownerId?.email}</p>
+                                                <p className="text-xs text-text-secondary">{selectedParking.ownerId?.phone}</p>
+                                            </div>
+                                        </div>
+
+                                        {/* Property Details */}
+                                        <div className="p-4 bg-slate-50 rounded-xl space-y-2">
+                                            <span className="text-xs font-bold text-text-secondary uppercase flex items-center gap-1">
+                                                <Building2 size={12} /> Property Info
+                                            </span>
+                                            <div className="space-y-1">
+                                                <div className="flex justify-between">
+                                                    <span className="text-xs text-text-secondary">Type:</span>
+                                                    <span className="text-xs font-medium capitalize">{selectedParking.propertyType?.replace('_', ' ') || 'N/A'}</span>
+                                                </div>
+                                                <div className="flex justify-between">
+                                                    <span className="text-xs text-text-secondary">Amenities:</span>
+                                                    <span className="text-xs font-medium capitalize">{selectedParking.amenities || 'None'}</span>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
 
-                                    <div className="flex gap-4 pt-4">
+                                    {/* Space Types & Pricing */}
+                                    <div>
+                                        <h4 className="font-bold text-text-primary flex items-center gap-2 mb-3 text-sm uppercase">
+                                            <Clock size={16} /> Pricing & Capacity
+                                        </h4>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            {selectedParking.spaceTypes?.map((type) => (
+                                                <div key={type._id} className="border border-slate-200 rounded-lg p-3 flex flex-col items-center text-center bg-white">
+                                                    <span className="font-bold text-primary">{type.types}</span>
+                                                    <div className="flex items-center gap-2 mt-1 text-sm">
+                                                        <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded text-xs font-medium">Cap: {type.capacity}</span>
+                                                        <span className="bg-green-50 text-green-700 px-2 py-0.5 rounded text-xs font-medium">₹{type.amount}/hr</span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            {(!selectedParking.spaceTypes || selectedParking.spaceTypes.length === 0) && (
+                                                <p className="text-sm text-text-secondary col-span-2">No space details available.</p>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <h4 className="font-bold text-text-primary flex items-center gap-2 text-sm uppercase">
+                                            <Info size={16} /> Verification Evidence
+                                        </h4>
+                                        <div className="aspect-video bg-slate-100 rounded-xl overflow-hidden flex items-center justify-center relative group border border-slate-200">
+                                            {selectedParking.image ? (
+                                                <img
+                                                    src={`${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '')}/uploads/${selectedParking.image}`}
+                                                    alt="Space Doc"
+                                                    className="w-full h-full object-cover"
+                                                    onError={(e) => {
+                                                        e.target.style.display = 'none';
+                                                        e.target.parentElement.classList.add('bg-slate-100');
+                                                    }}
+                                                />
+                                            ) : (
+                                                <div className="flex flex-col items-center gap-2 text-slate-400">
+                                                    <Building2 size={48} />
+                                                    <span className="text-xs">No image provided</span>
+                                                </div>
+                                            )}
+                                            {selectedParking.image && (
+                                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+                                                    <span className="px-3 py-1 bg-white/90 rounded-full text-xs font-bold shadow-sm">View Image</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="flex gap-4 pt-4 border-t border-slate-100">
                                         <button
                                             onClick={() => handleApprove(selectedParking._id)}
-                                            className="flex-1 btn-primary h-12 flex items-center justify-center gap-2"
+                                            className="flex-1 btn-primary h-12 flex items-center justify-center gap-2 hover:scale-[1.02] transition-transform"
                                         >
                                             <CheckCircle2 size={18} />
                                             <span>Approve Space</span>
                                         </button>
                                         <button
                                             onClick={() => handleReject(selectedParking._id)}
-                                            className="flex-1 bg-white border border-error text-error hover:bg-error/5 h-12 rounded-xl font-bold flex items-center justify-center gap-2 transition-all"
+                                            className="flex-1 bg-white border border-error text-error hover:bg-error/5 h-12 rounded-xl font-bold flex items-center justify-center gap-2 transition-all hover:scale-[1.02]"
                                         >
                                             <XCircle size={18} />
                                             <span>Reject Space</span>
@@ -181,4 +248,3 @@ export default function ParkingApprovalsPage() {
         </div>
     );
 }
-迫于篇幅，我会在接下来的步骤中创建并集成更多的页面。

@@ -64,20 +64,38 @@ export const AuthProvider = ({ children }) => {
                 router.push('/customer');
             }
         } catch (error) {
-            const errorMsg = error.response?.data?.error || 'Login failed';
-            toast.error(errorMsg);
+            // Global interceptor handles toast
+
+            // Handle unverified user case
+            if (error.response && error.response.status === 403 && error.response.data.error === 'User is not verified') {
+                const emailToVerify = error.response.data.email || credentials.email;
+                toast("Please verify your email to continue", { icon: '⚠️' });
+                router.push(`/verify-otp?email=${encodeURIComponent(emailToVerify)}`);
+            }
+
             throw error;
         }
     };
 
     const register = async (userData) => {
         try {
+            // Add phone to the userData if not already present (handled by form)
             await api.post('/users/register', userData);
-            toast.success('Registration successful! Please login.');
+            toast.success('Registration successful! Please verify your OTP.');
+            // Redirect to verify-otp page with email
+            router.push(`/verify-otp?email=${encodeURIComponent(userData.email)}`);
+        } catch (error) {
+            // Global interceptor handles toast, but we throw so the component can stop loading state
+            throw error;
+        }
+    };
+
+    const verifyOtp = async (email, otp) => {
+        try {
+            await api.put('/users/verify/email', { email, otp });
+            toast.success('Email verified successfully! Please login.');
             router.push('/login');
         } catch (error) {
-            const errorMsg = error.response?.data?.error || 'Registration failed';
-            toast.error(errorMsg);
             throw error;
         }
     };
@@ -90,7 +108,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, loading, login, register, logout, setUser }}>
+        <AuthContext.Provider value={{ user, loading, login, register, verifyOtp, logout, setUser }}>
             {children}
         </AuthContext.Provider>
     );

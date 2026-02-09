@@ -50,7 +50,7 @@ export default function AdminDashboard() {
             setStats({
                 totalUsers: allUsers.length,
                 totalParkings: allParkings.length,
-                pendingParkings: allParkings.filter(p => p.adminStatus === 'pending').length,
+                pendingParkings: allParkings.filter(p => p.approveStatus === false).length,
                 pendingVehicles: 5, // Mocking since I don't have a list of all vehicles API easily, usually would be a separate call
                 totalBookings: allBookings.length,
                 activeBookings: allBookings.filter(b => b.status === 'active').length
@@ -194,4 +194,4 @@ export default function AdminDashboard() {
         </div>
     );
 }
-迫于篇幅，我会在接下来的步骤中创建并集成更多的页面。
+

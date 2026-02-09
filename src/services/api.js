@@ -1,5 +1,7 @@
 import axios from 'axios';
 import Cookies from 'js-cookie';
+import toast from 'react-hot-toast';
+import { getErrorMessage } from '@/utils/error-helper';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3045/api';
 
@@ -28,6 +30,17 @@ api.interceptors.request.use(
 api.interceptors.response.use(
     (response) => response,
     (error) => {
+        const errorMessage = getErrorMessage(error);
+
+        // Do not toast for 400/422 if we want to handle them in the form (optional)
+        // But the requirement says "Show all errors as UI notifications"
+        // So we will show them here.
+
+        // Check if it's not a cancelled request
+        if (!axios.isCancel(error)) {
+            toast.error(errorMessage);
+        }
+
         if (error.response && error.response.status === 401) {
             // In a real app, you might want to handle token expiration
             // Cookies.remove('token');

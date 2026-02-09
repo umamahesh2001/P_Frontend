@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, use } from 'react';
-import { Card, Badge } from '@/components/ui';
+import { Card, Badge, Button } from '@/components/ui';
 import api from '@/services/api';
 import {
     MapPin,
@@ -12,10 +12,12 @@ import {
     Calendar,
     ShieldCheck,
     CreditCard,
-    AlertCircle
+    AlertCircle,
+    ArrowLeft
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
+import Link from 'next/link';
 
 export default function ParkingDetailPage({ params }) {
     const resolvedParams = use(params);
@@ -25,39 +27,177 @@ export default function ParkingDetailPage({ params }) {
     const [parking, setParking] = useState(null);
     const [vehicles, setVehicles] = useState([]);
     const [loading, setLoading] = useState(true);
+
+    // Booking Form State
     const [bookingData, setBookingData] = useState({
         vehicleId: '',
-        slotType: 'car',
+        spaceTypeId: '', // selected space type ID
         startDateTime: '',
         duration: 1
     });
-    const [isSubmitting, setIsSubmitting] = useState(false);
 
-    useEffect(() => {
-        fetchData();
-    }, [id]);
+    const [selectedType, setSelectedType] = useState(null); // Helper to show price etc
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [availability, setAvailability] = useState(null); // null, true, or false
+
+    // Helper to find matching slot type for a vehicle
+    const getMatchingSlotType = (vehicle, spaceTypes) => {
+        if (!vehicle || !spaceTypes) return null;
+
+        const vType = vehicle.vehicleType?.toLowerCase() || '';
+
+        // Simple fuzzy matching logic
+        if (vType.includes('bike') || vType.includes('two')) {
+            return spaceTypes.find(t => t.types.toLowerCase().includes('two') || t.types.toLowerCase().includes('bike'));
+        }
+        if (vType.includes('car') || vType.includes('four')) {
+            return spaceTypes.find(t => t.types.toLowerCase().includes('car') || t.types.toLowerCase().includes('four'));
+        }
+
+        // Fallback: try to match exact strings or return first available
+        return spaceTypes.find(t => t.types.toLowerCase().includes(vType)) || spaceTypes[0];
+    };
 
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [parkingRes, vehiclesRes] = await Promise.all([
-                api.get(`/parking-spaces/${id}/space-types/car`), // Just to get space info, actually should have a detail API
-                api.get('/vehicles')
-            ]);
+            // WORKAROUND: No public GET by ID. Fetch all via radius and filter.
+            const parkingRes = await api.get('/parking-spaces/radius?lat=12.9716&log=77.5946&radius=5000');
+            const foundSpace = parkingRes.data.find(p => p._id === id);
 
-            // Note: The backend API structure seems a bit specific about space types.
-            // I'll adapt to what I saw in server.js
-            setParking(parkingRes.data.parkingSpaceId); // Assuming it returns the space object
-            setVehicles(vehiclesRes.data);
+            let initialVehicleId = '';
+            let initialSlotTypeId = '';
+            let initialSelectedType = null;
+            let currentVehicles = [];
 
-            if (vehiclesRes.data.length > 0) {
-                setBookingData(prev => ({ ...prev, vehicleId: vehiclesRes.data[0]._id }));
+            if (foundSpace) {
+                setParking(foundSpace);
             }
+
+            const vehiclesRes = await api.get('/vehicles');
+            setVehicles(vehiclesRes.data);
+            currentVehicles = vehiclesRes.data;
+
+            // Auto-select logic
+            if (currentVehicles.length > 0 && foundSpace?.spaceTypes?.length > 0) {
+                const firstVehicle = currentVehicles[0];
+                initialVehicleId = firstVehicle._id;
+
+                const matchedType = getMatchingSlotType(firstVehicle, foundSpace.spaceTypes);
+                if (matchedType) {
+                    initialSlotTypeId = matchedType._id;
+                    initialSelectedType = matchedType;
+                }
+            }
+
+            setBookingData(prev => ({
+                ...prev,
+                vehicleId: initialVehicleId,
+                spaceTypeId: initialSlotTypeId
+            }));
+            setSelectedType(initialSelectedType);
+
         } catch (error) {
             console.error('Failed to fetch details:', error);
             toast.error('Could not load parking details');
         } finally {
             setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        // Initialize with default times
+        const now = new Date();
+        const oneHourLater = new Date(now.getTime() + 60 * 60 * 1000);
+
+        const formatForInput = (date) => {
+            const pad = (n) => n.toString().padStart(2, '0');
+            const yyyy = date.getFullYear();
+            const MM = pad(date.getMonth() + 1);
+            const dd = pad(date.getDate());
+            const hh = pad(date.getHours());
+            const mm = pad(date.getMinutes());
+            return `${yyyy}-${MM}-${dd}T${hh}:${mm}`;
+        };
+
+        setBookingData(prev => ({
+            ...prev,
+            startDateTime: formatForInput(now),
+            endDateTime: formatForInput(oneHourLater)
+        }));
+
+        fetchData();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id]);
+
+    const checkAvailability = async () => {
+        if (!bookingData.startDateTime) {
+            toast.error('Please select start time');
+            return;
+        }
+
+        const startDate = new Date(bookingData.startDateTime);
+        const endDate = new Date(bookingData.endDateTime);
+
+        const now = new Date();
+        const tenMinutesAgo = new Date(now.getTime() - 10 * 60 * 1000);
+
+        if (startDate < tenMinutesAgo) {
+            toast.error('Start time cannot be in the past');
+            return;
+        }
+
+        if (endDate <= startDate) {
+            toast.error('End time must be after start time');
+            return;
+        }
+
+        setIsSubmitting(true);
+        try {
+            // Logic to format date for backend: YYYY-MM-DD HH:mm
+            const formatForBackend = (date) => {
+                const pad = (n) => n.toString().padStart(2, '0');
+                const yyyy = date.getFullYear();
+                const MM = pad(date.getMonth() + 1);
+                const dd = pad(date.getDate());
+                const hh = pad(date.getHours());
+                const mm = pad(date.getMinutes());
+                return `${yyyy}-${MM}-${dd} ${hh}:${mm}`;
+            };
+
+            const startStr = formatForBackend(startDate);
+            const endStr = formatForBackend(endDate);
+
+            // Backend Controller uses: req.query for startDateTime and endDateTime
+            const res = await api.get(`/parking-spaces/${id}/space-types/${bookingData.spaceTypeId}?startDateTime=${startStr}&endDateTime=${endStr}`);
+
+            // If we are here, it means 200 OK and capacity > 0 (as per backend logic check)
+            setAvailability(true);
+            toast.success('Spot available!');
+        } catch (error) {
+            console.error(error);
+            setAvailability(false);
+            const msg = error.response?.data?.error || 'Slot not available';
+            toast.error(msg);
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    const handleVehicleChange = (vehicleId) => {
+        const selectedVehicle = vehicles.find(v => v._id === vehicleId);
+        const matchedType = getMatchingSlotType(selectedVehicle, parking?.spaceTypes);
+
+        setBookingData(prev => ({
+            ...prev,
+            vehicleId: vehicleId,
+            spaceTypeId: matchedType ? matchedType._id : ''
+        }));
+        setSelectedType(matchedType);
+        setAvailability(null);
+
+        if (!matchedType) {
+            toast.error('No suitable parking slot found for this vehicle type');
         }
     };
 
@@ -67,22 +207,44 @@ export default function ParkingDetailPage({ params }) {
             toast.error('Please select a vehicle');
             return;
         }
+        if (!bookingData.startDateTime || !bookingData.endDateTime) {
+            toast.error('Please select start and end time');
+            return;
+        }
+
+        const start = new Date(bookingData.startDateTime);
+        const end = new Date(bookingData.endDateTime);
+        const now = new Date();
+        const tenMinutesAgo = new Date(now.getTime() - 10 * 60 * 1000);
+
+        if (start < tenMinutesAgo) {
+            toast.error('Start time cannot be in the past');
+            return;
+        }
+
+        if (end <= start) {
+            toast.error('End time must be after start time');
+            return;
+        }
+
+        // Create a safe start date that satisfies backend "future date" validation
+        // If the selected start is "now" (or slightly past due to delay), force it to be at least current server time + few seconds buffer
+        const safeStart = start < now ? new Date(now.getTime() + 1000) : start;
 
         setIsSubmitting(true);
         try {
             const payload = {
                 vehicleId: bookingData.vehicleId,
-                startDateTime: bookingData.startDateTime,
-                duration: bookingData.duration
+                startDateTime: safeStart.toISOString(),
+                endDateTime: end.toISOString(),
+                amount: 0 // Backend requires this field to exist, validation workaround
             };
 
-            // Finding the correct space type ID if available in data
-            const spaceTypeId = parking.slots[bookingData.slotType]._id;
-
-            const response = await api.post(`/parking-spaces/${id}/space-types/${spaceTypeId}/bookings`, payload);
+            await api.post(`/parking-spaces/${id}/space-types/${bookingData.spaceTypeId}/bookings`, payload);
             toast.success('Booking requested! Waiting for owner approval.');
             router.push('/customer/bookings');
         } catch (error) {
+            console.error(error);
             toast.error(error.response?.data?.error || 'Booking failed');
         } finally {
             setIsSubmitting(false);
@@ -97,98 +259,61 @@ export default function ParkingDetailPage({ params }) {
         );
     }
 
-    if (!parking) return <div className="text-center py-20">Parking space not found</div>;
+    if (!parking) return (
+        <div className="text-center py-20">
+            <h2 className="text-xl font-bold">Parking space not found</h2>
+            <Link href="/customer/parking" className="text-primary hover:underline mt-2 inline-block">Go Back</Link>
+        </div>
+    );
 
     return (
         <div className="max-w-6xl mx-auto space-y-8 pb-20">
+            <div className="flex items-center gap-4">
+                <Link href="/customer/parking" className="p-2 hover:bg-slate-100 rounded-lg transition-colors text-slate-400 hover:text-primary">
+                    <ArrowLeft size={24} />
+                </Link>
+                <h1 className="text-xl font-bold text-text-primary">Parking Details</h1>
+            </div>
+
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Left Column: Info & Details */}
                 <div className="lg:col-span-2 space-y-6">
                     <div className="relative h-64 md:h-96 rounded-2xl overflow-hidden shadow-lg border border-slate-100">
-                        {parking.image ? (
-                            <img src={`${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '')}/uploads/${parking.image}`} alt={parking.name} className="w-full h-full object-cover" />
+                        {parking.imageUrl ? (
+                            <img src={parking?.imageUrl} alt={parking.title} className="w-full h-full object-cover" />
                         ) : (
                             <div className="w-full h-full bg-slate-100 flex items-center justify-center text-slate-300">
                                 <MapPin size={64} />
                             </div>
                         )}
                         <div className="absolute bottom-6 left-6 text-white bg-black/40 backdrop-blur-md p-4 rounded-xl border border-white/20">
-                            <h1 className="text-3xl font-bold">{parking.name}</h1>
+                            <h1 className="text-3xl font-bold">{parking.title}</h1>
                             <p className="flex items-center gap-1 opacity-90 text-sm mt-1">
-                                <MapPin size={16} /> {parking.address || 'Central Bangalore'}
+                                <MapPin size={16} /> {parking.address?.area}, {parking.address?.city}
                             </p>
                         </div>
                     </div>
 
                     <Card title="About this Space">
                         <p className="text-text-secondary leading-relaxed">
-                            Premium parking space located in the heart of the city. Features 24/7 security,
-                            easy access, and well-maintained spots. Suitable for all vehicle types.
+                            {parking.description || 'No description provided.'}
                         </p>
 
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-8">
                             <div className="p-4 bg-slate-50 rounded-xl text-center">
                                 <ShieldCheck className="mx-auto text-primary mb-2" size={24} />
-                                <span className="text-xs font-semibold block uppercase">Security</span>
-                                <span className="text-sm">Verified</span>
-                            </div>
-                            <div className="p-4 bg-slate-50 rounded-xl text-center">
-                                <Clock className="mx-auto text-primary mb-2" size={24} />
-                                <span className="text-xs font-semibold block uppercase">Timing</span>
-                                <span className="text-sm">24 / 7</span>
-                            </div>
-                            <div className="p-4 bg-slate-50 rounded-xl text-center">
-                                <ShieldCheck className="mx-auto text-primary mb-2" size={24} />
-                                <span className="text-xs font-semibold block uppercase">Indoor</span>
-                                <span className="text-sm">Yes</span>
+                                <span className="text-xs font-semibold block uppercase">Property Type</span>
+                                <span className="text-sm">{parking.propertyType?.replace('_', ' ')}</span>
                             </div>
                             <div className="p-4 bg-slate-50 rounded-xl text-center">
                                 <Zap className="mx-auto text-primary mb-2" size={24} />
-                                <span className="text-xs font-semibold block uppercase">Slots</span>
-                                <span className="text-sm">{parking.slots.car.total + parking.slots.bike.total}</span>
+                                <span className="text-xs font-semibold block uppercase">Amenities</span>
+                                <span className="text-sm">{parking.amenities}</span>
                             </div>
                         </div>
                     </Card>
 
-                    <Card title="Available Slots">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div
-                                className={`p-4 rounded-xl border-2 transition-all cursor-pointer ${bookingData.slotType === 'car' ? 'border-primary bg-primary/5' : 'border-slate-100 hover:border-slate-200'}`}
-                                onClick={() => setBookingData({ ...bookingData, slotType: 'car' })}
-                            >
-                                <div className="flex justify-between items-center mb-2">
-                                    <div className="flex items-center gap-2">
-                                        <div className="p-2 bg-white rounded-lg text-primary shadow-sm">
-                                            <Car size={20} />
-                                        </div>
-                                        <span className="font-bold">Car Parking</span>
-                                    </div>
-                                    <Badge variant={parking.slots.car.available > 0 ? 'success' : 'error'}>
-                                        {parking.slots.car.available} Left
-                                    </Badge>
-                                </div>
-                                <p className="text-sm text-text-secondary">₹{parking.price}/hour</p>
-                            </div>
 
-                            <div
-                                className={`p-4 rounded-xl border-2 transition-all cursor-pointer ${bookingData.slotType === 'bike' ? 'border-primary bg-primary/5' : 'border-slate-100 hover:border-slate-200'}`}
-                                onClick={() => setBookingData({ ...bookingData, slotType: 'bike' })}
-                            >
-                                <div className="flex justify-between items-center mb-2">
-                                    <div className="flex items-center gap-2">
-                                        <div className="p-2 bg-white rounded-lg text-secondary shadow-sm">
-                                            <Bike size={20} />
-                                        </div>
-                                        <span className="font-bold">Bike Parking</span>
-                                    </div>
-                                    <Badge variant={parking.slots.bike.available > 0 ? 'success' : 'error'}>
-                                        {parking.slots.bike.available} Left
-                                    </Badge>
-                                </div>
-                                <p className="text-sm text-text-secondary">₹{(parking.price / 2).toFixed(0)}/hour</p>
-                            </div>
-                        </div>
-                    </Card>
                 </div>
 
                 {/* Right Column: Booking Form */}
@@ -201,7 +326,7 @@ export default function ParkingDetailPage({ params }) {
                                     <select
                                         className="input h-12"
                                         value={bookingData.vehicleId}
-                                        onChange={(e) => setBookingData({ ...bookingData, vehicleId: e.target.value })}
+                                        onChange={(e) => handleVehicleChange(e.target.value)}
                                         required
                                     >
                                         {vehicles.map(v => (
@@ -225,64 +350,129 @@ export default function ParkingDetailPage({ params }) {
                                 )}
                             </div>
 
-                            <div className="space-y-2">
-                                <label className="text-sm font-semibold text-text-primary block">Arrival Date & Time</label>
-                                <div className="relative">
-                                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                                    <input
-                                        type="datetime-local"
-                                        className="input pl-10 h-12"
-                                        required
-                                        value={bookingData.startDateTime}
-                                        onChange={(e) => setBookingData({ ...bookingData, startDateTime: e.target.value })}
-                                    />
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                    <label className="text-sm font-semibold text-text-primary block">Start Time</label>
+                                    <div className="relative">
+                                        <input
+                                            type="datetime-local"
+                                            className="input pl-10 h-12 w-full"
+                                            required
+                                            min={new Date().toISOString().slice(0, 16)}
+                                            value={bookingData.startDateTime}
+                                            onChange={(e) => {
+                                                setBookingData({ ...bookingData, startDateTime: e.target.value });
+                                                setAvailability(null);
+                                            }}
+                                        />
+                                    </div>
                                 </div>
-                            </div>
-
-                            <div className="space-y-2">
-                                <label className="text-sm font-semibold text-text-primary block">Duration (Hours)</label>
-                                <div className="flex items-center gap-4">
-                                    <input
-                                        type="range"
-                                        min="1"
-                                        max="24"
-                                        className="flex-1 accent-primary"
-                                        value={bookingData.duration}
-                                        onChange={(e) => setBookingData({ ...bookingData, duration: parseInt(e.target.value) })}
-                                    />
-                                    <span className="w-12 text-center font-bold text-primary">{bookingData.duration}h</span>
+                                <div className="space-y-2">
+                                    <label className="text-sm font-semibold text-text-primary block">End Time</label>
+                                    <div className="relative">
+                                        <input
+                                            type="datetime-local"
+                                            className="input pl-10 h-12 w-full"
+                                            required
+                                            min={bookingData.startDateTime}
+                                            value={bookingData.endDateTime}
+                                            onChange={(e) => {
+                                                setBookingData({ ...bookingData, endDateTime: e.target.value });
+                                                setAvailability(null);
+                                            }}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
                             <div className="pt-4 border-t border-slate-50 space-y-3">
-                                <div className="flex justify-between text-sm">
-                                    <span className="text-text-secondary">Price per hour</span>
-                                    <span className="font-semibold text-text-primary">₹{bookingData.slotType === 'car' ? parking.price : (parking.price / 2).toFixed(0)}</span>
-                                </div>
-                                <div className="flex justify-between text-sm">
-                                    <span className="text-text-secondary">Duration</span>
-                                    <span className="font-semibold text-text-primary">{bookingData.duration} hours</span>
-                                </div>
-                                <div className="flex justify-between text-lg font-bold pt-2 border-t border-dashed border-slate-100">
-                                    <span className="text-text-primary">Total Total</span>
-                                    <span className="text-primary">₹{(bookingData.slotType === 'car' ? parking.price : (parking.price / 2)) * bookingData.duration}</span>
-                                </div>
-                            </div>
-
-                            <button
-                                type="submit"
-                                disabled={isSubmitting || !bookingData.vehicleId}
-                                className="w-full btn-primary h-14 flex items-center justify-center gap-2 text-lg shadow-lg hover:shadow-primary/20 active:scale-95 transition-all"
-                            >
-                                {isSubmitting ? (
-                                    <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                                ) : (
+                                {selectedType && bookingData.startDateTime && bookingData.endDateTime && (
                                     <>
-                                        <CreditCard size={20} />
-                                        <span>Confirm Booking</span>
+                                        {(() => {
+                                            const start = new Date(bookingData.startDateTime);
+                                            const end = new Date(bookingData.endDateTime);
+                                            const diffMs = end - start;
+                                            const diffHrs = Math.max(0, diffMs / (1000 * 60 * 60));
+
+                                            // Only show details if dates are valid
+                                            if (diffHrs <= 0) return null;
+
+                                            return (
+                                                <>
+                                                    <div className="flex justify-between text-sm">
+                                                        <span className="text-text-secondary">Price per hour</span>
+                                                        <span className="font-semibold text-text-primary">₹{selectedType.amount}</span>
+                                                    </div>
+                                                    <div className="flex justify-between text-sm">
+                                                        <span className="text-text-secondary">Duration</span>
+                                                        <span className="font-semibold text-text-primary">{diffHrs.toFixed(1)} hours</span>
+                                                    </div>
+                                                    <div className="flex justify-between text-lg font-bold pt-2 border-t border-dashed border-slate-100">
+                                                        <span className="text-text-primary">Total Total</span>
+                                                        <span className="text-primary">₹{Math.ceil(selectedType.amount * diffHrs)}</span>
+                                                    </div>
+                                                </>
+                                            );
+                                        })()}
                                     </>
                                 )}
-                            </button>
+                            </div>
+
+                            {availability !== null && availability !== false ? (
+                                <div className="p-4 bg-green-50 border border-green-100 rounded-xl flex items-start gap-3">
+                                    <div className="p-2 bg-green-100 rounded-full text-green-700 shrink-0">
+                                        <ShieldCheck size={20} />
+                                    </div>
+                                    <div>
+                                        <p className="font-bold text-green-800 text-sm">Slots Available!</p>
+                                        <p className="text-green-700 text-xs mt-1">We found <span className="font-bold text-lg">{availability}</span> available slots for your selected time range.</p>
+                                    </div>
+                                </div>
+                            ) : availability === false ? (
+                                <div className="p-4 bg-red-50 border border-red-100 rounded-xl flex items-start gap-3">
+                                    <div className="p-2 bg-red-100 rounded-full text-red-700 shrink-0">
+                                        <AlertCircle size={20} />
+                                    </div>
+                                    <div>
+                                        <p className="font-bold text-red-800 text-sm">No Slots Available</p>
+                                        <p className="text-red-700 text-xs mt-1">Please try selecting a different time range.</p>
+                                    </div>
+                                </div>
+                            ) : null}
+
+
+                            {!availability ? (
+                                <button
+                                    type="button"
+                                    onClick={checkAvailability}
+                                    disabled={loading || !bookingData.startDateTime || !selectedType}
+                                    className="w-full btn-secondary h-14 flex items-center justify-center gap-2 text-lg shadow-sm hover:shadow-md transition-all"
+                                >
+                                    {loading && isSubmitting ? ( // Reusing isSubmitting for loading state if needed, or stick to separate
+                                        <div className="w-6 h-6 border-2 border-slate-400 border-t-slate-600 rounded-full animate-spin"></div>
+                                    ) : (
+                                        <>
+                                            <Clock size={20} />
+                                            <span>Check Availability</span>
+                                        </>
+                                    )}
+                                </button>
+                            ) : (
+                                <button
+                                    type="submit"
+                                    disabled={isSubmitting || !bookingData.vehicleId || !selectedType}
+                                    className="w-full btn-primary h-14 flex items-center justify-center gap-2 text-lg shadow-lg hover:shadow-primary/20 active:scale-95 transition-all"
+                                >
+                                    {isSubmitting ? (
+                                        <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                                    ) : (
+                                        <>
+                                            <CreditCard size={20} />
+                                            <span>Confirm Booking</span>
+                                        </>
+                                    )}
+                                </button>
+                            )}
                         </form>
                     </Card>
 
@@ -295,4 +485,3 @@ export default function ParkingDetailPage({ params }) {
         </div>
     );
 }
-迫于篇幅，我会在接下来的步骤中创建并集成更多的页面。

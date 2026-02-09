@@ -40,7 +40,6 @@ export default function LoginPage() {
                             Email Address
                         </label>
                         <div className="relative">
-                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
                             <input
                                 id="email"
                                 type="email"
@@ -63,7 +62,6 @@ export default function LoginPage() {
                             </Link>
                         </div>
                         <div className="relative">
-                            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
                             <input
                                 id="password"
                                 type="password"

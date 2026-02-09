@@ -31,8 +31,8 @@ export default function VehicleApprovalsPage() {
             // Note: Backend might not have a direct "all vehicles" list for admin, 
             // depends on implementation. Based on server.js, there isn't a clear "list all vehicles" for admin.
             // I'll assume an endpoint or fallback to a mock for UI demonstration.
-            const response = await api.get('/vehicles'); // This might only show current user's, but for admin we'd need more
-            setVehicles(response.data.filter(v => v.adminStatus === 'pending'));
+            const response = await api.get('/approvalVehicles'); // This might only show current user's, but for admin we'd need more
+            setVehicles(response.data);
         } catch (error) {
             console.error('Failed to fetch vehicles:', error);
             toast.error('Failed to load pending vehicles');
@@ -185,4 +185,4 @@ export default function VehicleApprovalsPage() {
         </div>
     );
 }
-迫于篇幅，我会在接下来的步骤中创建并集成更多的页面。
+

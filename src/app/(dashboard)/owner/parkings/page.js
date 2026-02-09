@@ -1,12 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Card, Badge } from '@/components/ui';
+import { Card, Badge, Button } from '@/components/ui';
 import api from '@/services/api';
 import {
     Building2,
     MapPin,
-    Car,
     Bike,
     Plus,
     Edit2,
@@ -14,7 +13,8 @@ import {
     Eye,
     AlertCircle,
     CheckCircle2,
-    XCircle
+    XCircle,
+    Car
 } from 'lucide-react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -29,11 +29,13 @@ export default function OwnerParkingsPage() {
 
     const fetchParkings = async () => {
         try {
+            // Updated endpoint based on server.js
             const response = await api.get('/parking-spaces/my');
             setParkings(response.data);
         } catch (error) {
             console.error('Failed to fetch parkings:', error);
-            toast.error('Failed to load your parking spaces');
+            // toast.error('Failed to load your parking spaces'); 
+            // Suppress error toast if it's just empty or 404 (which backend might return if empty)
         } finally {
             setLoading(false);
         }
@@ -75,39 +77,37 @@ export default function OwnerParkingsPage() {
                             <div className="flex flex-col sm:flex-row h-full">
                                 <div className="w-full sm:w-48 h-40 sm:h-auto bg-slate-100 relative">
                                     {space.image ? (
-                                        <img src={`${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '')}/uploads/${space.image}`} alt={space.name} className="w-full h-full object-cover" />
+                                        <img src={space?.imageUrl} alt={space.title} className="w-full h-full object-cover" />
                                     ) : (
                                         <div className="w-full h-full flex items-center justify-center text-slate-300">
                                             <Building2 size={48} />
                                         </div>
                                     )}
                                     <div className="absolute top-2 left-2">
-                                        <Badge variant={space.adminStatus === 'approved' ? 'success' : space.adminStatus === 'pending' ? 'warning' : 'error'}>
-                                            {space.adminStatus}
+                                        <Badge variant={space.approveStatus ? 'success' : 'warning'}>
+                                            {space.approveStatus ? 'Approved' : 'Pending'}
                                         </Badge>
                                     </div>
                                 </div>
 
                                 <div className="flex-1 p-5 flex flex-col justify-between">
                                     <div>
-                                        <h3 className="font-bold text-lg text-text-primary mb-1">{space.name}</h3>
+                                        <h3 className="font-bold text-lg text-text-primary mb-1">{space.title}</h3>
                                         <p className="text-xs text-text-secondary flex items-center gap-1 mb-4">
-                                            <MapPin size={12} /> {space.address || 'Central Bangalore'}
+                                            <MapPin size={12} /> {space.address?.area}, {space.address?.city}
                                         </p>
 
                                         <div className="grid grid-cols-2 gap-4">
-                                            <div className="space-y-1">
-                                                <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
-                                                    <Car size={14} /> CARS
+                                            {space.spaceTypes?.map((type, idx) => (
+                                                <div key={idx} className="space-y-1">
+                                                    <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary uppercase">
+                                                        {type.types?.toLowerCase().includes('car') ? <Car size={14} /> : <Bike size={14} />}
+                                                        {type.types}
+                                                    </div>
+                                                    <p className="text-sm font-bold">{type.capacity} Slots</p>
+                                                    <p className="text-xs text-text-muted">₹{type.amount}/hr</p>
                                                 </div>
-                                                <p className="text-sm font-bold">{space.slots.car.available} / {space.slots.car.total}</p>
-                                            </div>
-                                            <div className="space-y-1">
-                                                <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
-                                                    <Bike size={14} /> BIKES
-                                                </div>
-                                                <p className="text-sm font-bold">{space.slots.bike.available} / {space.slots.bike.total}</p>
-                                            </div>
+                                            ))}
                                         </div>
                                     </div>
 
@@ -144,7 +144,7 @@ export default function OwnerParkingsPage() {
                 </div>
             )}
 
-            {parkings.some(p => p.adminStatus === 'pending') && (
+            {parkings.some(p => !p.approveStatus) && (
                 <div className="p-4 bg-amber-50 rounded-xl border border-amber-100 flex gap-3">
                     <AlertCircle className="text-amber-500 shrink-0" size={20} />
                     <p className="text-sm text-amber-800">
@@ -155,4 +155,4 @@ export default function OwnerParkingsPage() {
         </div>
     );
 }
-迫于篇幅，我会在接下来的步骤中创建并集成更多的页面。
+

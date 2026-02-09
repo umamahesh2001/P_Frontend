@@ -1,231 +1,363 @@
 'use client';
 
 import { useState } from 'react';
-import { Card } from '@/components/ui';
-import api from '@/services/api';
-import {
-    Building2,
-    MapPin,
-    Car,
-    Bike,
-    Zap,
-    Image as ImageIcon,
-    ArrowLeft,
-    Info
-} from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { Card, Button } from '@/components/ui';
+import api from '@/services/api';
 import toast from 'react-hot-toast';
+import { getFieldErrors } from '@/utils/error-helper';
+import { Building2, Upload, Plus, Trash2, ArrowLeft } from 'lucide-react';
+import Link from 'next/link';
 
 export default function AddParkingPage() {
     const router = useRouter();
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState({});
+
+    // Form State
     const [formData, setFormData] = useState({
-        name: '',
-        address: '',
-        price: '',
-        carSlots: 10,
-        bikeSlots: 5,
-        evCharging: false,
-        image: null,
-        location: {
-            lat: 12.9716, // Default to Bangalore
-            lng: 77.5946
-        }
+        title: '',
+        description: '',
+        propertyType: '', // independence_house | gated_apartment
+        amenities: '', // covered | opendoor
+        address: {
+            street: '',
+            area: '',
+            city: '',
+            state: '',
+            pincode: ''
+        },
+        spaceTypes: [
+            { types: 'four-wheeler', capacity: 1, amount: 0 }
+        ]
     });
+    const [image, setImage] = useState(null);
+    const [imagePreview, setImagePreview] = useState(null);
+
+    const handleInputChange = (e) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+        // Clear error
+        if (fieldErrors[name]) setFieldErrors(prev => ({ ...prev, [name]: null }));
+    };
+
+    const handleAddressChange = (e) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({
+            ...prev,
+            address: { ...prev.address, [name]: value }
+        }));
+    };
+
+    const handleSpaceTypeChange = (index, field, value) => {
+        const newSpaceTypes = [...formData.spaceTypes];
+        newSpaceTypes[index] = { ...newSpaceTypes[index], [field]: value };
+        setFormData(prev => ({ ...prev, spaceTypes: newSpaceTypes }));
+    };
+
+    const addSpaceType = () => {
+        setFormData(prev => ({
+            ...prev,
+            spaceTypes: [...prev.spaceTypes, { types: 'two-wheeler', capacity: 1, amount: 0 }]
+        }));
+    };
+
+    const removeSpaceType = (index) => {
+        if (formData.spaceTypes.length <= 1) return;
+        const newSpaceTypes = formData.spaceTypes.filter((_, i) => i !== index);
+        setFormData(prev => ({ ...prev, spaceTypes: newSpaceTypes }));
+    };
+
+    const handleImageChange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            setImage(file);
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                setImagePreview(reader.result);
+            };
+            reader.readAsDataURL(file);
+        }
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setIsSubmitting(true);
-
-        const data = new FormData();
-        data.append('name', formData.name);
-        data.append('address', formData.address);
-        data.append('price', formData.price);
-
-        // Constructing slots object for backend
-        const slots = {
-            car: { total: parseInt(formData.carSlots) },
-            bike: { total: parseInt(formData.bikeSlots) }
-        };
-        data.append('slots', JSON.stringify(slots));
-
-        // Coordinates [lng, lat] as per GeoJSON
-        const location = {
-            type: 'Point',
-            coordinates: [formData.location.lng, formData.location.lat]
-        };
-        data.append('location', JSON.stringify(location));
-
-        if (formData.image) {
-            data.append('image', formData.image);
-        }
+        setFieldErrors({});
 
         try {
+            const data = new FormData();
+            data.append('title', formData.title);
+            data.append('description', formData.description);
+            data.append('propertyType', formData.propertyType);
+            data.append('amenities', formData.amenities);
+
+            // Backend expects fields to be available in req.body.
+            // When using multer, text fields are distinct.
+            // We'll trust the plan to send flattened or standard structure.
+            // Based on previous controller: body = _.pick(req.body, ...).
+            // It uses `new ParkingSpace(body)`. Mongoose handles nested objects if passed correctly.
+            // Flattened keys like 'address[street]' are standard for express body-parser / multer.
+
+            data.append('address[street]', formData.address.street);
+            data.append('address[area]', formData.address.area);
+            data.append('address[city]', formData.address.city);
+            data.append('address[state]', formData.address.state);
+            data.append('address[pincode]', formData.address.pincode);
+
+            // Space Types - array of objects
+            formData.spaceTypes.forEach((st, index) => {
+                data.append(`spaceTypes[${index}][types]`, st.types);
+                data.append(`spaceTypes[${index}][capacity]`, st.capacity);
+                data.append(`spaceTypes[${index}][amount]`, st.amount);
+            });
+
+            if (image) {
+                data.append('image', image);
+            }
+
+            // Note: Endpoint is /parking-spaces/register per server.js
             await api.post('/parking-spaces/register', data, {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
-            toast.success('Parking space registered! Waiting for admin approval.');
+
+            toast.success('Parking space added successfully!');
             router.push('/owner/parkings');
         } catch (error) {
-            toast.error(error.response?.data?.error || 'Registration failed');
+            console.error(error);
+            const errors = getFieldErrors(error);
+            setFieldErrors(errors);
+            toast.error(error.response?.data?.error || 'Failed to add parking space');
         } finally {
             setIsSubmitting(false);
         }
     };
 
     return (
-        <div className="max-w-4xl mx-auto space-y-8">
+        <div className="max-w-3xl mx-auto space-y-6">
             <div className="flex items-center gap-4">
-                <Link href="/owner/parkings" className="p-2 hover:bg-slate-100 rounded-lg transition-colors text-slate-400 hover:text-primary">
-                    <ArrowLeft size={24} />
+                <Link href="/owner/parkings" className="p-2 hover:bg-slate-100 rounded-full transition-colors">
+                    <ArrowLeft size={20} className="text-text-secondary" />
                 </Link>
                 <div>
-                    <h1 className="text-2xl font-bold text-text-primary">List Your Space</h1>
-                    <p className="text-text-secondary text-sm">Register a new parking area for customers.</p>
+                    <h1 className="text-2xl font-bold text-text-primary">Add Parking Space</h1>
+                    <p className="text-sm text-text-secondary">Register a new parking location</p>
                 </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <Card className="p-6">
+                <form onSubmit={handleSubmit} className="space-y-6">
                     {/* Basic Info */}
-                    <Card title="Basic Information" className="space-y-4">
-                        <div className="space-y-2">
-                            <label className="text-sm font-semibold text-text-primary block">Parking Name</label>
+                    <div className="space-y-4">
+                        <h3 className="font-semibold text-text-primary border-b pb-2">Basic Details</h3>
+
+                        <div>
+                            <label className="label">Title / Name *</label>
                             <input
-                                type="text"
-                                placeholder="Central Mall Parking / Private Hub"
-                                className="input h-12"
+                                name="title"
+                                value={formData.title}
+                                onChange={handleInputChange}
+                                className={`input ${fieldErrors.title ? 'border-red-500' : ''}`}
+                                placeholder="e.g. Green Valley Parking"
                                 required
-                                value={formData.name}
-                                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                             />
+                            {fieldErrors.title && <p className="text-red-500 text-xs mt-1">{fieldErrors.title}</p>}
                         </div>
 
-                        <div className="space-y-2">
-                            <label className="text-sm font-semibold text-text-primary block">Full Address</label>
+                        <div>
+                            <label className="label">Description</label>
                             <textarea
-                                placeholder="Street name, landmark, city..."
-                                className="input min-h-[100px] py-3"
-                                required
-                                value={formData.address}
-                                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                                name="description"
+                                value={formData.description}
+                                onChange={handleInputChange}
+                                className="input h-24 resize-none"
+                                placeholder="Describe your parking space..."
                             />
                         </div>
 
-                        <div className="space-y-2">
-                            <label className="text-sm font-semibold text-text-primary block">Base Price (Per Hour)</label>
-                            <div className="relative">
-                                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
-                                <input
-                                    type="number"
-                                    placeholder="50"
-                                    className="input pl-10 h-12"
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label className="label">Property Type *</label>
+                                <select
+                                    name="propertyType"
+                                    value={formData.propertyType}
+                                    onChange={handleInputChange}
+                                    className="input"
                                     required
-                                    value={formData.price}
-                                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                                >
+                                    <option value="">Select Type</option>
+                                    <option value="independence_house">Individual House</option>
+                                    <option value="gated_apartment">Gated Apartment</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="label">Amenities *</label>
+                                <select
+                                    name="amenities"
+                                    value={formData.amenities}
+                                    onChange={handleInputChange}
+                                    className="input"
+                                    required
+                                >
+                                    <option value="">Select Amenities</option>
+                                    <option value="covered">Covered</option>
+                                    <option value="opendoor">Open Door (Uncovered)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Address */}
+                    <div className="space-y-4">
+                        <h3 className="font-semibold text-text-primary border-b pb-2 mt-2">Location</h3>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label className="label">Street *</label>
+                                <input
+                                    name="street"
+                                    value={formData.address.street}
+                                    onChange={handleAddressChange}
+                                    className="input"
+                                    placeholder="123 Main St"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="label">Area *</label>
+                                <input
+                                    name="area"
+                                    value={formData.address.area}
+                                    onChange={handleAddressChange}
+                                    className="input"
+                                    placeholder="Downtown"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="label">City *</label>
+                                <input
+                                    name="city"
+                                    value={formData.address.city}
+                                    onChange={handleAddressChange}
+                                    className="input"
+                                    placeholder="Bangalore"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="label">State *</label>
+                                <input
+                                    name="state"
+                                    value={formData.address.state}
+                                    onChange={handleAddressChange}
+                                    className="input"
+                                    placeholder="Karnataka"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="label">Pincode *</label>
+                                <input
+                                    name="pincode"
+                                    value={formData.address.pincode}
+                                    onChange={handleAddressChange}
+                                    className="input"
+                                    placeholder="560001"
+                                    required
                                 />
                             </div>
                         </div>
-                    </Card>
+                    </div>
 
-                    {/* Slots & Facilities */}
-                    <Card title="Capacity & Features" className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-sm font-semibold text-text-primary flex items-center gap-2">
-                                    <Car size={16} /> Car Slots
-                                </label>
-                                <input
-                                    type="number"
-                                    className="input h-12"
-                                    value={formData.carSlots}
-                                    onChange={(e) => setFormData({ ...formData, carSlots: e.target.value })}
-                                />
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-sm font-semibold text-text-primary flex items-center gap-2">
-                                    <Bike size={16} /> Bike Slots
-                                </label>
-                                <input
-                                    type="number"
-                                    className="input h-12"
-                                    value={formData.bikeSlots}
-                                    onChange={(e) => setFormData({ ...formData, bikeSlots: e.target.value })}
-                                />
-                            </div>
+                    {/* Space Types */}
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between border-b pb-2 mt-2">
+                            <h3 className="font-semibold text-text-primary">Space Configuration</h3>
+                            <button type="button" onClick={addSpaceType} className="text-sm text-primary flex items-center gap-1 hover:underline">
+                                <Plus size={16} /> Add Slot Type
+                            </button>
                         </div>
 
-                        <div className="pt-4 space-y-4">
-                            <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100">
-                                <div className="flex items-center gap-3">
-                                    <div className="p-2 bg-white rounded-lg text-secondary shadow-sm">
-                                        <Zap size={20} />
+                        {formData.spaceTypes.map((type, idx) => (
+                            <div key={idx} className="p-4 bg-slate-50 rounded-xl relative border border-slate-100">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <div>
+                                        <label className="label text-xs">Type</label>
+                                        <select
+                                            value={type.types}
+                                            onChange={(e) => handleSpaceTypeChange(idx, 'types', e.target.value)}
+                                            className="input text-sm py-2"
+                                        >
+                                            <option value="four-wheeler">Car (Four Wheeler)</option>
+                                            <option value="two-wheeler">Bike (Two Wheeler)</option>
+                                        </select>
                                     </div>
                                     <div>
-                                        <span className="font-bold text-sm block">EV Charging</span>
-                                        <span className="text-[10px] text-text-secondary uppercase">Premium Feature</span>
+                                        <label className="label text-xs">Capacity (Slots)</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={type.capacity}
+                                            onChange={(e) => handleSpaceTypeChange(idx, 'capacity', parseInt(e.target.value))}
+                                            className="input text-sm py-2"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="label text-xs">Price (₹/hr)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={type.amount}
+                                            onChange={(e) => handleSpaceTypeChange(idx, 'amount', parseFloat(e.target.value))}
+                                            className="input text-sm py-2"
+                                        />
                                     </div>
                                 </div>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        className="sr-only peer"
-                                        checked={formData.evCharging}
-                                        onChange={(e) => setFormData({ ...formData, evCharging: e.target.checked })}
-                                    />
-                                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                </label>
+                                {formData.spaceTypes.length > 1 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => removeSpaceType(idx)}
+                                        className="absolute top-2 right-2 text-slate-400 hover:text-red-500"
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+                                )}
                             </div>
+                        ))}
+                    </div>
+
+                    {/* Image Upload */}
+                    <div className="space-y-4">
+                        <h3 className="font-semibold text-text-primary border-b pb-2 mt-2">Images</h3>
+                        <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 text-center bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer relative overflow-hidden group">
+                            <input
+                                type="file"
+                                accept="image/*"
+                                onChange={handleImageChange}
+                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                            />
+                            {imagePreview ? (
+                                <img src={imagePreview} alt="Preview" className="h-48 mx-auto object-cover rounded-md" />
+                            ) : (
+                                <div className="text-slate-400">
+                                    <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center mx-auto mb-2 shadow-sm">
+                                        <Upload size={24} />
+                                    </div>
+                                    <p className="text-sm font-medium">Click to upload parking image</p>
+                                    <p className="text-xs mt-1">First image will be the cover</p>
+                                </div>
+                            )}
                         </div>
+                    </div>
 
-                        <div className="space-y-2">
-                            <label className="text-sm font-semibold text-text-primary block">Property Image</label>
-                            <div className="relative border-2 border-dashed border-slate-200 rounded-xl p-8 text-center hover:border-primary/50 transition-colors cursor-pointer group">
-                                <input
-                                    type="file"
-                                    className="absolute inset-0 opacity-0 cursor-pointer"
-                                    onChange={(e) => setFormData({ ...formData, image: e.target.files[0] })}
-                                />
-                                <ImageIcon className="mx-auto mb-2 text-slate-300 group-hover:text-primary transition-colors" size={48} />
-                                <p className="text-sm text-text-secondary">
-                                    {formData.image ? formData.image.name : 'Upload property photo'}
-                                </p>
-                                <p className="text-[10px] text-slate-400 mt-2">JPG, PNG up to 5MB</p>
-                            </div>
-                        </div>
-                    </Card>
-                </div>
-
-                <div className="p-4 bg-primary/5 rounded-2xl border border-primary/10 flex gap-3">
-                    <Info className="text-primary shrink-0" size={20} />
-                    <p className="text-xs text-secondary-dark drop-shadow-sm font-medium">
-                        By submitting this form, you certify that you own or have the right to lease this parking space. All registrations are subject to manual verification by our admin team.
-                    </p>
-                </div>
-
-                <div className="flex justify-end gap-4">
-                    <button
-                        type="button"
-                        onClick={() => router.back()}
-                        className="px-8 font-bold text-text-secondary hover:text-text-primary transition-colors"
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        className="btn-primary h-14 px-12 text-lg shadow-lg"
-                    >
-                        {isSubmitting ? (
-                            <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                        ) : (
-                            'Submit Listing'
-                        )}
-                    </button>
-                </div>
-            </form>
+                    <div className="pt-4 flex justify-end">
+                        <Button type="submit" disabled={isSubmitting} className="btn-primary w-full md:w-auto px-8">
+                            {isSubmitting ? 'Registering...' : 'Register Parking Space'}
+                        </Button>
+                    </div>
+                </form>
+            </Card>
         </div>
     );
 }
-迫于篇幅，我会在接下来的步骤中创建并集成更多的页面。

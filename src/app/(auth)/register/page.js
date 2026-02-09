@@ -3,20 +3,27 @@
 import { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
-import { Mail, Lock, User, UserPlus, Car, ShieldCheck } from 'lucide-react';
+import { Mail, Lock, User, UserPlus, Car, ShieldCheck, Phone } from 'lucide-react';
+import { getFieldErrors } from '@/utils/error-helper';
 
 export default function RegisterPage() {
     const [formData, setFormData] = useState({
-        username: '',
+        name: '',
         email: '',
+        phone: '',
         password: '',
         role: 'customer'
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState({});
     const { register } = useAuth();
 
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
+        // Clear error when user types
+        if (fieldErrors[e.target.name]) {
+            setFieldErrors({ ...fieldErrors, [e.target.name]: null });
+        }
     };
 
     const handleSubmit = async (e) => {
@@ -26,6 +33,8 @@ export default function RegisterPage() {
             await register(formData);
         } catch (error) {
             console.error(error);
+            const errors = getFieldErrors(error);
+            setFieldErrors(errors);
         } finally {
             setIsSubmitting(false);
         }
@@ -48,18 +57,22 @@ export default function RegisterPage() {
                             Username
                         </label>
                         <div className="relative">
-                            <User className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+
                             <input
                                 id="username"
-                                name="username"
+                                name="name"
                                 type="text"
                                 required
-                                className="input pl-10"
+                                className={`input pl-10 ${fieldErrors.name ? 'border-red-500' : ''}`}
                                 placeholder="johndoe"
-                                value={formData.username}
+                                value={formData.name}
                                 onChange={handleChange}
                             />
+
                         </div>
+                        {fieldErrors.name && (
+                            <p className="text-red-500 text-xs mt-1">{fieldErrors.name}</p>
+                        )}
                     </div>
 
                     <div className="space-y-2">
@@ -67,18 +80,41 @@ export default function RegisterPage() {
                             Email Address
                         </label>
                         <div className="relative">
-                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
                             <input
                                 id="email"
                                 name="email"
                                 type="email"
                                 required
-                                className="input pl-10"
+                                className={`input pl-10 ${fieldErrors.email ? 'border-red-500' : ''}`}
                                 placeholder="name@example.com"
                                 value={formData.email}
                                 onChange={handleChange}
                             />
                         </div>
+                        {fieldErrors.email && (
+                            <p className="text-red-500 text-xs mt-1">{fieldErrors.email}</p>
+                        )}
+                    </div>
+
+                    <div className="space-y-2">
+                        <label className="text-sm font-medium text-text-primary block" htmlFor="phone">
+                            Phone Number
+                        </label>
+                        <div className="relative">
+                            <input
+                                id="phone"
+                                name="phone"
+                                type="tel"
+                                required
+                                className={`input pl-10 ${fieldErrors.phone ? 'border-red-500' : ''}`}
+                                placeholder="1234567890"
+                                value={formData.phone}
+                                onChange={handleChange}
+                            />
+                        </div>
+                        {fieldErrors.phone && (
+                            <p className="text-red-500 text-xs mt-1">{fieldErrors.phone}</p>
+                        )}
                     </div>
 
                     <div className="space-y-2">
@@ -86,18 +122,21 @@ export default function RegisterPage() {
                             Password
                         </label>
                         <div className="relative">
-                            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+
                             <input
                                 id="password"
                                 name="password"
                                 type="password"
                                 required
-                                className="input pl-10"
+                                className={`input pl-10 ${fieldErrors.password ? 'border-red-500' : ''}`}
                                 placeholder="••••••••"
                                 value={formData.password}
                                 onChange={handleChange}
                             />
                         </div>
+                        {fieldErrors.password && (
+                            <p className="text-red-500 text-xs mt-1">{fieldErrors.password}</p>
+                        )}
                     </div>
 
                     <div className="space-y-2">

@@ -145,4 +145,3 @@ const Card = ({ children, className = '' }) => (
     {children}
   </div>
 );
-迫于篇幅，我会在接下来的步骤中创建并集成更多的页面。

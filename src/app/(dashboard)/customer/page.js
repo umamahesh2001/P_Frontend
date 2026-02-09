@@ -1,5 +1,4 @@
 'use client';
-
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { StatCard, Card, Badge } from '@/components/ui';
@@ -10,7 +9,8 @@ import {
     MapPin,
     Calendar,
     ChevronRight,
-    ParkingCircle
+    ParkingCircle,
+    Car
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -78,7 +78,7 @@ export default function CustomerDashboard() {
                 />
                 <StatCard
                     title="Recent Parking"
-                    value={stats.recentBookings[0]?.parkingSpaceId?.name || 'None'}
+                    value={stats.recentBookings[0]?.parkingSpaceId?.title || 'None'}
                     icon={MapPin}
                     color="accent"
                 />
@@ -97,7 +97,7 @@ export default function CustomerDashboard() {
                                                 <ParkingCircle size={24} />
                                             </div>
                                             <div>
-                                                <h4 className="font-semibold text-text-primary">{booking.parkingSpaceId?.name}</h4>
+                                                <h4 className="font-semibold text-text-primary">{booking.parkingSpaceId?.title}</h4>
                                                 <div className="flex items-center gap-3 mt-1 text-xs text-text-secondary">
                                                     <span className="flex items-center gap-1"><Calendar size={14} /> {new Date(booking.startDateTime).toLocaleDateString()}</span>
                                                     <span className="flex items-center gap-1"><Clock size={14} /> {new Date(booking.startDateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -163,4 +163,4 @@ export default function CustomerDashboard() {
         </div>
     );
 }
-迫于篇幅，我会在接下来的步骤中创建并集成更多的页面。
+
