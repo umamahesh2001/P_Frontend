@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { getErrorMessage } from '@/utils/error-helper';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
+console.log(API_URL, 'assss');
 
 const api = axios.create({
     baseURL: API_URL,

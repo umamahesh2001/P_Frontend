@@ -169,7 +169,12 @@ export default function ParkingDetailPage({ params }) {
             const endStr = formatForBackend(endDate);
 
             // Backend Controller uses: req.query for startDateTime and endDateTime
-            const res = await api.get(`/parking-spaces/${id}/space-types/${bookingData.spaceTypeId}?startDateTime=${startStr}&endDateTime=${endStr}`);
+            const res = await api.get(`/parking-spaces/${id}/space-types/${bookingData.spaceTypeId}`, {
+                params: {
+                    startDateTime: startStr,
+                    endDateTime: endStr
+                }
+            });
 
             // If we are here, it means 200 OK and capacity > 0 (as per backend logic check)
             setAvailability(true);
