@@ -252,9 +252,9 @@ export default function CustomerBookingsPage() {
                                     <div className="flex flex-col md:flex-row justify-between gap-4">
                                         <div className="flex gap-4">
                                             <div className="w-24 h-24 bg-slate-100 rounded-2xl flex items-center justify-center text-primary shrink-0 overflow-hidden relative">
-                                                {booking.parkingSpaceId?.image ? (
+                                                {booking.parkingSpaceId?.imageUrl ? (
                                                     <img
-                                                        src={`http://localhost:3045/uploads/${booking.parkingSpaceId.image}`}
+                                                        src={booking.parkingSpaceId.imageUrl}
                                                         alt={booking.parkingSpaceId.title}
                                                         className="w-full h-full object-cover"
                                                     />

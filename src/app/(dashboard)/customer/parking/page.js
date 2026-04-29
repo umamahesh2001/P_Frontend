@@ -208,9 +208,9 @@ export default function ParkingSpacesPage() {
                                     <div className="flex flex-col sm:flex-row">
                                         {/* Image Placeholder */}
                                         <div className="w-full sm:w-40 h-32 bg-slate-100 relative overflow-hidden flex-shrink-0">
-                                            {space.image ? (
+                                            {space.imageUrl ? (
                                                 <img
-                                                    src={`http://localhost:3045/uploads/${space.image}`}
+                                                    src={space.imageUrl}
                                                     alt={space.title}
                                                     className="w-full h-full object-cover"
                                                     onError={(e) => { e.target.style.display = 'none'; e.target.parentElement.classList.add('flex', 'items-center', 'justify-center'); }}

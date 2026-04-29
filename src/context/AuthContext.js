@@ -100,6 +100,33 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
+    const requestPasswordReset = async (email) => {
+        try {
+            await api.post('/users/forgot-password', { email });
+            toast.success('OTP sent to your email');
+        } catch (error) {
+            throw error;
+        }
+    };
+
+    const verifyResetOtp = async (email, otp) => {
+        try {
+            await api.get('/users/verify/otp', { params: { email, otp } });
+        } catch (error) {
+            throw error;
+        }
+    };
+
+    const setForgotPassword = async (email, password) => {
+        try {
+            await api.put('/users/set-forgot-password', { email, password });
+            toast.success('Password reset successful! Please login.');
+            router.push('/login');
+        } catch (error) {
+            throw error;
+        }
+    };
+
     const logout = () => {
         Cookies.remove('token');
         setUser(null);
@@ -108,7 +135,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, loading, login, register, verifyOtp, logout, setUser }}>
+        <AuthContext.Provider value={{ user, loading, login, register, verifyOtp, requestPasswordReset, verifyResetOtp, setForgotPassword, logout, setUser }}>
             {children}
         </AuthContext.Provider>
     );

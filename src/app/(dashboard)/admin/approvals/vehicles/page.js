@@ -138,8 +138,8 @@ export default function VehicleApprovalsPage() {
                                         <FileText size={18} /> Documentation
                                     </h4>
                                     <div className="aspect-video bg-slate-100 rounded-2xl overflow-hidden relative group border-4 border-white shadow-inner">
-                                        {selectedVehicle.documents ? (
-                                            <img src={`${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '')}/uploads/${selectedVehicle.documents}`} alt="RC Doc" className="w-full h-full object-cover" />
+                                        {selectedVehicle.documentsUrl ? (
+                                            <img src={selectedVehicle.documentsUrl} alt="RC Doc" className="w-full h-full object-cover" />
                                         ) : (
                                             <div className="w-full h-full flex flex-col items-center justify-center text-slate-300">
                                                 <FileText size={48} className="mb-2" />

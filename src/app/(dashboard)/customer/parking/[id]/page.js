@@ -42,33 +42,33 @@ export default function ParkingDetailPage({ params }) {
 
     // Helper to find matching slot type for a vehicle
     const getMatchingSlotType = (vehicle, spaceTypes) => {
-        if (!vehicle || !spaceTypes) return null;
+        if (!vehicle || !spaceTypes || spaceTypes.length === 0) return null;
+
+        const validTypes = spaceTypes.filter(t => typeof t?.types === 'string' && t.types.length > 0);
+        if (validTypes.length === 0) return null;
 
         const vType = vehicle.vehicleType?.toLowerCase() || '';
 
-        // Simple fuzzy matching logic
         if (vType.includes('bike') || vType.includes('two')) {
-            return spaceTypes.find(t => t.types.toLowerCase().includes('two') || t.types.toLowerCase().includes('bike'));
+            const m = validTypes.find(t => t.types.toLowerCase().includes('two') || t.types.toLowerCase().includes('bike'));
+            if (m) return m;
         }
         if (vType.includes('car') || vType.includes('four')) {
-            return spaceTypes.find(t => t.types.toLowerCase().includes('car') || t.types.toLowerCase().includes('four'));
+            const m = validTypes.find(t => t.types.toLowerCase().includes('car') || t.types.toLowerCase().includes('four'));
+            if (m) return m;
         }
 
-        // Fallback: try to match exact strings or return first available
-        return spaceTypes.find(t => t.types.toLowerCase().includes(vType)) || spaceTypes[0];
+        return validTypes.find(t => vType && t.types.toLowerCase().includes(vType)) || validTypes[0];
     };
 
     const fetchData = async () => {
         setLoading(true);
         try {
-            // WORKAROUND: No public GET by ID. Fetch all via radius and filter.
-            const parkingRes = await api.get('/parking-spaces/radius?lat=12.9716&log=77.5946&radius=5000');
+            // WORKAROUND: No public GET by ID. Backend filters approveStatus+activeStatus
+            // and treats `radius` as kilometers (radius * 1000). 50_000 km > Earth's
+            // circumference, so any approved+active space with valid coordinates is included.
+            const parkingRes = await api.get('/parking-spaces/radius?lat=12.9716&log=77.5946&radius=50000');
             const foundSpace = parkingRes.data.find(p => p._id === id);
-
-            let initialVehicleId = '';
-            let initialSlotTypeId = '';
-            let initialSelectedType = null;
-            let currentVehicles = [];
 
             if (foundSpace) {
                 setParking(foundSpace);
@@ -76,26 +76,14 @@ export default function ParkingDetailPage({ params }) {
 
             const vehiclesRes = await api.get('/vehicles');
             setVehicles(vehiclesRes.data);
-            currentVehicles = vehiclesRes.data;
 
-            // Auto-select logic
-            if (currentVehicles.length > 0 && foundSpace?.spaceTypes?.length > 0) {
-                const firstVehicle = currentVehicles[0];
-                initialVehicleId = firstVehicle._id;
-
-                const matchedType = getMatchingSlotType(firstVehicle, foundSpace.spaceTypes);
-                if (matchedType) {
-                    initialSlotTypeId = matchedType._id;
-                    initialSelectedType = matchedType;
-                }
-            }
-
+            // Vehicle is intentionally not auto-selected — the user picks one from the dropdown.
             setBookingData(prev => ({
                 ...prev,
-                vehicleId: initialVehicleId,
-                spaceTypeId: initialSlotTypeId
+                vehicleId: '',
+                spaceTypeId: ''
             }));
-            setSelectedType(initialSelectedType);
+            setSelectedType(null);
 
         } catch (error) {
             console.error('Failed to fetch details:', error);
@@ -185,6 +173,14 @@ export default function ParkingDetailPage({ params }) {
     };
 
     const handleVehicleChange = (vehicleId) => {
+        setAvailability(null);
+
+        if (!vehicleId) {
+            setBookingData(prev => ({ ...prev, vehicleId: '', spaceTypeId: '' }));
+            setSelectedType(null);
+            return;
+        }
+
         const selectedVehicle = vehicles.find(v => v._id === vehicleId);
         const matchedType = getMatchingSlotType(selectedVehicle, parking?.spaceTypes);
 
@@ -194,7 +190,6 @@ export default function ParkingDetailPage({ params }) {
             spaceTypeId: matchedType ? matchedType._id : ''
         }));
         setSelectedType(matchedType);
-        setAvailability(null);
 
         if (!matchedType) {
             toast.error('No suitable parking slot found for this vehicle type');
@@ -329,6 +324,7 @@ export default function ParkingDetailPage({ params }) {
                                         onChange={(e) => handleVehicleChange(e.target.value)}
                                         required
                                     >
+                                        <option value="" disabled>-- Select a vehicle --</option>
                                         {vehicles.map(v => (
                                             <option key={v._id} value={v._id}>{v.vehicleNumber} ({v.vehicleType})</option>
                                         ))}
@@ -442,21 +438,41 @@ export default function ParkingDetailPage({ params }) {
 
 
                             {!availability ? (
-                                <button
-                                    type="button"
-                                    onClick={checkAvailability}
-                                    disabled={loading || !bookingData.startDateTime || !selectedType}
-                                    className="w-full btn-secondary h-14 flex items-center justify-center gap-2 text-lg shadow-sm hover:shadow-md transition-all"
-                                >
-                                    {loading && isSubmitting ? ( // Reusing isSubmitting for loading state if needed, or stick to separate
-                                        <div className="w-6 h-6 border-2 border-slate-400 border-t-slate-600 rounded-full animate-spin"></div>
-                                    ) : (
-                                        <>
-                                            <Clock size={20} />
-                                            <span>Check Availability</span>
-                                        </>
+                                <>
+                                    {vehicles.length > 0 && !bookingData.vehicleId && (
+                                        <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-amber-700 text-xs flex gap-2">
+                                            <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                                            <p>Please select a vehicle to continue.</p>
+                                        </div>
                                     )}
-                                </button>
+                                    {bookingData.vehicleId && !selectedType && (
+                                        <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-amber-700 text-xs flex gap-2">
+                                            <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                                            <p>This parking space has no slot type that matches your vehicle. Please choose a different parking or vehicle.</p>
+                                        </div>
+                                    )}
+                                    {!bookingData.endDateTime && (
+                                        <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-amber-700 text-xs flex gap-2">
+                                            <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                                            <p>Please select an end time to check availability.</p>
+                                        </div>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={checkAvailability}
+                                        disabled={isSubmitting || !bookingData.startDateTime || !bookingData.endDateTime || !selectedType}
+                                        className="w-full btn-secondary h-14 flex items-center justify-center gap-2 text-lg shadow-sm hover:shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        {isSubmitting ? (
+                                            <div className="w-6 h-6 border-2 border-slate-400 border-t-slate-600 rounded-full animate-spin"></div>
+                                        ) : (
+                                            <>
+                                                <Clock size={20} />
+                                                <span>Check Availability</span>
+                                            </>
+                                        )}
+                                    </button>
+                                </>
                             ) : (
                                 <button
                                     type="submit"

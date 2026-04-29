@@ -81,8 +81,8 @@ export default function OwnerParkingDetailsPage({ params }) {
                 {/* Main Info */}
                 <div className="md:col-span-2 space-y-6">
                     <div className="relative h-64 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
-                        {parking.image ? (
-                            <img src={parking.image?.startsWith('http') ? parking.image : `${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '')}/uploads/${parking.image}`} alt={parking.title} className="w-full h-full object-cover" />
+                        {parking.imageUrl ? (
+                            <img src={parking.imageUrl} alt={parking.title} className="w-full h-full object-cover" />
                         ) : (
                             <div className="w-full h-full flex items-center justify-center text-slate-300">
                                 <Building2 size={64} />

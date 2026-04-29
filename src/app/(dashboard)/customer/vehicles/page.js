@@ -165,9 +165,9 @@ export default function VehiclesPage() {
                                     )}
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    {vehicle.documents && (
+                                    {vehicle.documentsUrl && (
                                         <button
-                                            onClick={() => setSelectedDocument(vehicle.documents)}
+                                            onClick={() => setSelectedDocument(vehicle.documentsUrl)}
                                             className="p-2 text-primary hover:bg-primary/10 rounded-lg transition-colors tooltip-trigger"
                                             title="View Document"
                                         >

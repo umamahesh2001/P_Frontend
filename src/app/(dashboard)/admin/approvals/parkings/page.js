@@ -191,9 +191,9 @@ export default function ParkingApprovalsPage() {
                                             <Info size={16} /> Verification Evidence
                                         </h4>
                                         <div className="aspect-video bg-slate-100 rounded-xl overflow-hidden flex items-center justify-center relative group border border-slate-200">
-                                            {selectedParking.image ? (
+                                            {selectedParking.imageUrl ? (
                                                 <img
-                                                    src={`${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '')}/uploads/${selectedParking.image}`}
+                                                    src={selectedParking.imageUrl}
                                                     alt="Space Doc"
                                                     className="w-full h-full object-cover"
                                                     onError={(e) => {
